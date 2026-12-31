@@ -261,14 +261,25 @@ let rec=null;
 function speak(){
   const say=$('#say'),hint=$('#hint'),mic=$('#mic');
   const R=window.SpeechRecognition||window.webkitSpeechRecognition;
-  const keyboard=()=>{say.focus();hint.textContent='Tap the mic on your keyboard, speak, then tap Add.'};
+  const keyboard=why=>{hint.textContent=why+' Tap the text box, then the mic on your keyboard.';say.focus()};
   if(rec){rec.stop();return}
-  if(!R||navigator.standalone)return keyboard();
-  rec=new R();rec.lang='en-US';rec.interimResults=true;let failed=false,final=false;
-  rec.onresult=e=>{say.value=[...e.results].map(r=>r[0].transcript).join(' ');final=e.results[e.results.length-1].isFinal};
-  rec.onerror=()=>{failed=true;keyboard()};
-  rec.onend=()=>{rec=null;mic.classList.remove('on');if(!failed&&final&&say.isConnected){hint.textContent='Speak or type, then tap Add.';submit()}};
-  try{rec.start();mic.classList.add('on');hint.textContent='Listening…'}catch(e){rec=null;keyboard()}
+  if(!R)return keyboard('This browser cannot use the mic button.');
+  let r,timer,heard=false,over=false;
+  const finish=why=>{
+    if(over)return;over=true;clearTimeout(timer);rec=null;mic.classList.remove('on');
+    if(!say.isConnected)return;
+    if(heard&&say.value.trim()){hint.textContent='Check the text, then tap Add.';submit()}
+    else keyboard(why||'Nothing was heard.');
+  };
+  const wait=ms=>{clearTimeout(timer);timer=setTimeout(()=>{try{r.abort()}catch(e){}finish('The mic did not respond.')},ms)};
+  try{
+    r=new R();r.lang='en-US';r.interimResults=true;
+    r.onstart=()=>{hint.textContent='Listening… speak now.';wait(10000)};
+    r.onresult=e=>{heard=true;say.value=[...e.results].map(x=>x[0].transcript).join(' ');wait(5000)};
+    r.onerror=e=>finish(e.error==='not-allowed'?'Microphone access is blocked. Allow it in your phone or browser settings.':e.error==='service-not-allowed'?'Speech recognition is not available here. Check that Dictation is on.':e.error==='network'?'Voice needs an internet connection.':'The mic stopped ('+e.error+').');
+    r.onend=()=>finish();
+    rec=r;mic.classList.add('on');hint.textContent='Starting the mic…';wait(12000);r.start();
+  }catch(e){finish('The mic could not start.')}
 }
 
 /* files */
@@ -338,5 +349,3 @@ render();
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js');
 </script></body></html>
-
-
